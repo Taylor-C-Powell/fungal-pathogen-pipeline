@@ -31,8 +31,14 @@ for pair in "1 $r1_url" "2 $r2_url"; do
     out="${OUTDIR}/${RUN}_${mate}.fastq.gz"
     echo "Streaming the first ${N_PAIRS} reads of mate ${mate} -> ${out}"
     # head closes the pipe early on purpose, so ignore curl/gzip SIGPIPE here
+    # ENA serves run files over plain HTTP and FTP, not HTTPS. gzip checks
+    # each file's integrity, so a broken download still fails below.
     set +o pipefail
-    curl -fsSL "https://${url}" | gzip -dc | head -n "$n_lines" | gzip > "$out"
+    for proto in http ftp; do
+        curl -fsSL --retry 3 "${proto}://${url}" | gzip -dc 2>/dev/null | head -n "$n_lines" | gzip > "$out"
+        if (( $(gzip -dc "$out" | wc -l) == n_lines )); then break; fi
+        echo "  ${proto} download failed, trying the next way..." >&2
+    done
     set -o pipefail
     got=$(gzip -dc "$out" | wc -l)
     if (( got != n_lines )); then
