@@ -34,6 +34,8 @@ jobs:
           ls results/fastp/*.trim.fastq.gz results/fastp/*.fastp.html
           ls results/fastqc/trimmed/*_fastqc.html
           cat results/pipeline_info/software_versions.yml
+          echo '--- step graph (Mermaid) ---'
+          cat results/pipeline_info/pipeline_dag.mmd
 
       - name: Keep the run reports and step graph
         if: always()
