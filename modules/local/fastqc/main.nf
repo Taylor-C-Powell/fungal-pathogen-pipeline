@@ -23,10 +23,11 @@ process FASTQC {
     def args   = task.ext.args ?: ''
     def prefix = task.ext.prefix ?: "${meta.id}"
     // FastQC names its reports after the input file, so link each file
-    // to a predictable sample-based name first.
+    // to a predictable sample-based name first. The links go on one line
+    // so the script keeps its indentation and the heredoc below closes.
     def files  = [reads].flatten()
     def names  = files.size() == 1 ? ["${prefix}.fastq.gz"] : files.withIndex().collect { f, i -> "${prefix}_${i + 1}.fastq.gz" }
-    def links  = [files, names].transpose().collect { src, dst -> "[ -e ${dst} ] || ln -s ${src} ${dst}" }.join('\n')
+    def links  = [files, names].transpose().collect { src, dst -> "[ -e ${dst} ] || ln -s ${src} ${dst}" }.join('; ')
     """
     ${links}
 
