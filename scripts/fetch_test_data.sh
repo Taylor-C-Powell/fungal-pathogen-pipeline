@@ -35,7 +35,7 @@ for pair in "1 $r1_url" "2 $r2_url"; do
     # each file's integrity, so a broken download still fails below.
     set +o pipefail
     for proto in http ftp; do
-        curl -fsSL --retry 3 "${proto}://${url}" | gzip -dc 2>/dev/null | head -n "$n_lines" | gzip > "$out"
+        curl -fsL --retry 3 "${proto}://${url}" | gzip -dc 2>/dev/null | head -n "$n_lines" | gzip > "$out"
         if (( $(gzip -dc "$out" | wc -l) == n_lines )); then break; fi
         echo "  ${proto} download failed, trying the next way..." >&2
     done
@@ -47,9 +47,12 @@ for pair in "1 $r1_url" "2 $r2_url"; do
     fi
 done
 
-# Mates must stay in step: compare the first read name of each file
-id1=$(gzip -dc "${OUTDIR}/${RUN}_1.fastq.gz" | head -n 1 | awk '{print $1}' | sed 's#/1$##')
-id2=$(gzip -dc "${OUTDIR}/${RUN}_2.fastq.gz" | head -n 1 | awk '{print $1}' | sed 's#/2$##')
+# Mates must stay in step: compare the first read name of each file.
+# head stops reading early on purpose, so ignore gzip's broken pipe here.
+set +o pipefail
+id1=$(gzip -dc "${OUTDIR}/${RUN}_1.fastq.gz" 2>/dev/null | head -n 1 | awk '{print $1}' | sed 's#/1$##')
+id2=$(gzip -dc "${OUTDIR}/${RUN}_2.fastq.gz" 2>/dev/null | head -n 1 | awk '{print $1}' | sed 's#/2$##')
+set -o pipefail
 if [[ "$id1" != "$id2" ]]; then
     echo "ERROR: read names differ between mates (${id1} vs ${id2})" >&2
     exit 1
