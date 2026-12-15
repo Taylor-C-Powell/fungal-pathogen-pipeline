@@ -1,0 +1,43 @@
+name: test
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    name: Test run on one C. auris isolate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: nf-core/setup-nextflow@v2
+        with:
+          version: "24.10.0"
+
+      - name: Fetch test reads
+        run: bash scripts/fetch_test_data.sh
+
+      - name: Run the pipeline
+        run: |
+          nextflow run . -profile test,docker \
+            -with-dag results/pipeline_info/pipeline_dag.mmd
+
+      - name: Check the outputs exist
+        run: |
+          ls results/fastqc/raw/*_fastqc.html
+          ls results/fastp/*.trim.fastq.gz results/fastp/*.fastp.html
+          ls results/fastqc/trimmed/*_fastqc.html
+          cat results/pipeline_info/software_versions.yml
+
+      - name: Keep the run reports and step graph
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pipeline-info
+          path: results/pipeline_info/

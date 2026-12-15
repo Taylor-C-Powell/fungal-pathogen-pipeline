@@ -1,0 +1,2 @@
+sample,fastq_1,fastq_2
+cauris_SRR30838323,../tests/data/SRR30838323_1.fastq.gz,../tests/data/SRR30838323_2.fastq.gz

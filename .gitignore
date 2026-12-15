@@ -1,0 +1,15 @@
+# Nextflow runtime files
+work/
+.nextflow/
+.nextflow.log*
+.nextflow.pid
+results/
+null/
+
+# Test reads are fetched with scripts/fetch_test_data.sh
+tests/data/*.fastq.gz
+
+# Editors and OS
+.DS_Store
+.vscode/
+.idea/

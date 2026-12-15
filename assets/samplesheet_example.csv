@@ -1,0 +1,4 @@
+sample,fastq_1,fastq_2
+isolate_01,/path/to/isolate_01_R1.fastq.gz,/path/to/isolate_01_R2.fastq.gz
+isolate_02,/path/to/isolate_02_R1.fastq.gz,/path/to/isolate_02_R2.fastq.gz
+isolate_03_se,/path/to/isolate_03.fastq.gz,
