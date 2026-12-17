@@ -78,7 +78,7 @@ For every call inside those genes it works out the amino acid change and checks 
 
 Each isolate gets `results/resistance/<sample>.resistance.md`, which either lists the changes found or says plainly that none were found, plus two TSVs: the catalogued hits, and every coding change in the two genes.
 
-Before it reads any variant, the step checks each catalogued position against the reference protein, so a gene or a numbering that does not match the published work is caught rather than quietly mis-reported. `--check-catalog` turns that check into a hard failure, and the `test` profile uses it.
+Before it reads any variant, the step checks each catalogued position against the reference protein, so a gene or a numbering that does not match the published work is caught rather than quietly mis-reported. `--check_catalog` turns that check into a hard failure; the `test` profile sets it.
 
 **These are research flags, not a susceptibility result.** A flag says a sequence change matches something published; it does not say an isolate is resistant, and the absence of a flag does not say it is susceptible, since resistance also arises through efflux, copy number and genes this step does not read. Phenotypic antifungal susceptibility testing remains the reference method.
 
