@@ -4,8 +4,9 @@
  *
  * Raw Illumina reads from fungal pathogen isolates -> read QC -> trimming
  * -> alignment to a reference genome -> mapping stats
- * -> duplicate marking -> haploid variant calling with GATK.
- * Antifungal resistance detection comes next.
+ * -> duplicate marking -> haploid variant calling with GATK
+ * -> variant filtering -> flagging known antifungal resistance changes
+ *    in ERG11 and FKS1.
  */
 
 include { FASTQC as FASTQC_RAW  } from './modules/local/fastqc'
@@ -17,6 +18,8 @@ include { SAMTOOLS_FAIDX                 } from './modules/local/samtools_faidx'
 include { GATK4_CREATESEQUENCEDICTIONARY } from './modules/local/gatk4_createsequencedictionary'
 include { GATK4_MARKDUPLICATES           } from './modules/local/gatk4_markduplicates'
 include { GATK4_HAPLOTYPECALLER          } from './modules/local/gatk4_haplotypecaller'
+include { GATK4_VARIANTFILTRATION        } from './modules/local/gatk4_variantfiltration'
+include { RESISTANCE_REPORT              } from './modules/local/resistance_report'
 
 workflow {
     if (!params.input) {
@@ -28,6 +31,7 @@ workflow {
     fungal-pathogen-pipeline v${workflow.manifest.version}
     input  : ${samplesheet}
     fasta  : ${params.fasta ?: 'none (alignment and variant calling skipped)'}
+    gff    : ${params.gff ?: 'none (resistance flagging skipped)'}
     outdir : ${params.outdir}
     """.stripIndent()
 
@@ -63,6 +67,14 @@ workflow {
             GATK4_CREATESEQUENCEDICTIONARY.out.dict
         )
 
+        // Mark low-confidence calls before anything reads them
+        GATK4_VARIANTFILTRATION(
+            GATK4_HAPLOTYPECALLER.out.vcf.join(GATK4_HAPLOTYPECALLER.out.tbi),
+            ch_fasta,
+            SAMTOOLS_FAIDX.out.fai,
+            GATK4_CREATESEQUENCEDICTIONARY.out.dict
+        )
+
         ch_versions = ch_versions
             .mix(MINIMAP2_ALIGN.out.versions.first())
             .mix(SAMTOOLS_STATS.out.versions.first())
@@ -70,6 +82,24 @@ workflow {
             .mix(GATK4_CREATESEQUENCEDICTIONARY.out.versions)
             .mix(GATK4_MARKDUPLICATES.out.versions.first())
             .mix(GATK4_HAPLOTYPECALLER.out.versions.first())
+            .mix(GATK4_VARIANTFILTRATION.out.versions.first())
+
+        // Resistance flagging needs the annotation, to find ERG11 and FKS1
+        if (params.gff && !params.skip_resistance) {
+            ch_gff     = channel.value(file(params.gff, checkIfExists: true))
+            ch_catalog = channel.value(file(params.resistance_catalog, checkIfExists: true))
+
+            RESISTANCE_REPORT(
+                GATK4_VARIANTFILTRATION.out.vcf.join(GATK4_VARIANTFILTRATION.out.tbi),
+                ch_fasta,
+                ch_gff,
+                ch_catalog
+            )
+
+            ch_versions = ch_versions.mix(RESISTANCE_REPORT.out.versions.first())
+        } else if (!params.skip_resistance) {
+            log.warn "No --gff given, so ERG11 and FKS1 resistance changes were not flagged."
+        }
     } else {
         log.warn "No --fasta given, so reads are trimmed but not aligned or variant called."
     }

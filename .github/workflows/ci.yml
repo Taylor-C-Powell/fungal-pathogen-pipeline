@@ -20,6 +20,9 @@ jobs:
         with:
           version: "24.10.0"
 
+      - name: Test the resistance report script
+        run: python3 -m unittest discover -s tests -v
+
       - name: Fetch test reads
         run: bash scripts/fetch_test_data.sh
 
@@ -43,6 +46,9 @@ jobs:
           ls results/markduplicates/*.markdup.bam results/markduplicates/*.markdup.bam.bai
           grep -A 2 '^LIBRARY' results/markduplicates/*.markdup.metrics
           ls results/variants/*.vcf.gz results/variants/*.vcf.gz.tbi
+          ls results/variants_filtered/*.filtered.vcf.gz results/variants_filtered/*.filtered.vcf.gz.tbi
+          ls results/resistance/*.resistance.md results/resistance/*.resistance.tsv
+          ls results/resistance/*.target_variants.tsv
           cat results/pipeline_info/software_versions.yml
           python3 -c "import yaml; yaml.safe_load(open('results/pipeline_info/software_versions.yml'))"
           ! grep -q END_VERSIONS results/pipeline_info/software_versions.yml
@@ -57,24 +63,42 @@ jobs:
             echo "variant records: $(zcat "$vcf" | grep -c -v '^#' || true)"
             zgrep -m 1 '^##GATKCommandLine=<ID=HaplotypeCaller' "$vcf" | grep -o 'sample-ploidy [0-9]*'
           done
-          # Calls inside ERG11, the azole target gene, if the GFF names it
-          gff=tests/data/reference/GCA_002759435.3.gff
-          if [[ -f "$gff" ]] && grep -q -i 'ERG11' "$gff"; then
-            awk -F'\t' 'tolower($9) ~ /erg11/ && $3 == "gene" {print $1, $4, $5, $7; exit}' "$gff" \
-              | while read -r chrom start end strand; do
-                  echo "ERG11: ${chrom}:${start}-${end} (${strand} strand)"
-                  for vcf in results/variants/*.vcf.gz; do
-                    zcat "$vcf" | awk -F'\t' -v c="$chrom" -v s="$start" -v e="$end" \
-                      '!/^#/ && $1 == c && $2 >= s && $2 <= e {print "  " $1 ":" $2, $4 ">" $5}'
-                  done
-                done
-          else
-            echo "No ERG11 entry in the GFF, so the ERG11 check was skipped."
-          fi
+          for vcf in results/variants_filtered/*.filtered.vcf.gz; do
+            echo "== ${vcf}"
+            echo "PASS calls:     $(zcat "$vcf" | awk -F'\t' '!/^#/ && ($7 == "PASS" || $7 == ".")' | wc -l)"
+            echo "filtered calls: $(zcat "$vcf" | awk -F'\t' '!/^#/ && $7 != "PASS" && $7 != "."' | wc -l)"
+            echo "filters applied:"
+            zgrep -o '^##FILTER=<ID=[^,]*' "$vcf" | sed 's/^##FILTER=<ID=/  /'
+          done
+
+      - name: Show the resistance report
+        run: |
+          # The test isolate is sequenced below 1x, so the expected result is
+          # "none found". The check here is that the step ran and read both
+          # target genes, not that it flagged anything.
+          for report in results/resistance/*.resistance.md; do
+            echo "=============================================="
+            cat "$report"
+          done
+          for report in results/resistance/*.resistance.md; do
+            grep -q 'ERG11' "$report"
+            grep -q 'FKS1'  "$report"
+            grep -q 'research flags' "$report"
+            # Both genes must have been found in the annotation, not warned about
+            if grep -q 'was not found in the annotation' "$report"; then
+              echo "ERROR: a target gene was not found in the GFF" >&2
+              exit 1
+            fi
+          done
+          echo '--- catalogued hits across all isolates ---'
+          head -n 1 results/resistance/*.resistance.tsv | head -n 2
+          awk 'FNR > 1' results/resistance/*.resistance.tsv | wc -l
 
       - name: Keep the run reports and step graph
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: pipeline-info
-          path: results/pipeline_info/
+          path: |
+            results/pipeline_info/
+            results/resistance/
