@@ -50,8 +50,10 @@ COMPLEMENT = str.maketrans("ACGTNacgtn", "TGCANtgcan")
 
 # Default gene targets as NAME=LOCUS_TAG. The NCBI annotation of C. auris B8441
 # (GCA_002759435.3) does not use the names ERG11 and FKS1, so the genes are found
-# by locus tag, and by product name as a fallback.
-DEFAULT_TARGETS = "ERG11=B9J08_001448,FKS1=B9J08_000964"
+# by locus tag, and by product name as a fallback. Note that the Candida Genome
+# Database numbers the same two genes B9J08_001448 and B9J08_000964, from a
+# different annotation of B8441, so tags have to be read off the GFF in hand.
+DEFAULT_TARGETS = "ERG11=B9J08_03698,FKS1=B9J08_02922"
 PRODUCT_PATTERNS = {
     "ERG11": re.compile(r"(sterol\s+14|lanosterol\s+14|14-?alpha-?demethylase|erg11|cyp51)", re.I),
     "FKS1":  re.compile(r"(1,3-?beta-?d?-?glucan\s+synthase|glucan\s+synthase|fks1)", re.I),
@@ -305,7 +307,7 @@ def write_target_variants(path, rows):
             writer.writerow(row)
 
 
-def write_markdown(path, sample, genes, hits, target_rows, warnings, table_used):
+def write_markdown(path, sample, genes, hits, target_rows, warnings, table_used, catalog_checked, mismatches):
     flagged = [r for r in hits if r["confidence"] in ("confirmed", "reported")]
     weak = [r for r in hits if r["confidence"] == "low"]
 
@@ -362,6 +364,19 @@ def write_markdown(path, sample, genes, hits, target_rows, warnings, table_used)
     lines.append("")
     lines.append(f"Translation table used: {table_used}.")
     lines.append("")
+    if catalog_checked:
+        if mismatches:
+            lines.append(
+                f"**{len(mismatches)} catalogued residue(s) do not match the reference protein.** "
+                f"Treat every flag in the affected gene as unreliable until the numbering is sorted out. "
+                f"See the warnings below."
+            )
+        else:
+            lines.append(
+                f"Every one of the {catalog_checked} catalogued positions in these genes carries "
+                f"its published reference residue in this assembly, so the numbering lines up."
+            )
+        lines.append("")
 
     other = [r for r in target_rows if r["known_resistance"] == "no" and r["effect"] != "synonymous"]
     if other:
@@ -408,6 +423,9 @@ def main(argv=None):
                         help="NCBI translation table to fall back on when the GFF gives none (default: 12)")
     parser.add_argument("--all-calls", action="store_true",
                         help="read filtered-out calls as well as PASS calls")
+    parser.add_argument("--check-catalog", action="store_true",
+                        help="exit non-zero if a catalogued reference residue does not match "
+                             "the reference protein, rather than only warning")
     args = parser.parse_args(argv)
 
     prefix = args.prefix or args.sample
@@ -455,6 +473,29 @@ def main(argv=None):
         }
         for index, genomic_pos in enumerate(positions):
             position_index[(gene["seqid"], genomic_pos)] = (name, index)
+        gene_info[name]["protein"] = protein
+
+    # Check the catalogue against the reference proteins. If a catalogued
+    # residue is not what the reference has at that position, either the gene is
+    # not the one the paper numbered or the annotation's numbering differs, and
+    # every flag for that gene would be suspect.
+    mismatches = []
+    for (gene_name, position, ref_aa, alt_aa), row in sorted(catalog.items()):
+        info = gene_info.get(gene_name)
+        if info is None:
+            continue
+        protein = info["protein"]
+        if position > len(protein):
+            mismatches.append(
+                f"{gene_name} {ref_aa}{position}{alt_aa}: the reference protein is only "
+                f"{len(protein)} residues long"
+            )
+        elif protein[position - 1] != ref_aa:
+            mismatches.append(
+                f"{gene_name} {ref_aa}{position}{alt_aa}: the reference protein has "
+                f"{protein[position - 1]} at position {position}, not {ref_aa}"
+            )
+    warnings.extend(mismatches)
 
     target_rows, hits = [], []
     for record in read_vcf(args.vcf, pass_only=not args.all_calls):
@@ -496,7 +537,9 @@ def main(argv=None):
 
     write_target_variants(f"{prefix}.target_variants.tsv", target_rows)
     write_target_variants(f"{prefix}.resistance.tsv", hits)
-    write_markdown(f"{prefix}.resistance.md", args.sample, gene_info, hits, target_rows, warnings, table_used)
+    checked = sum(1 for (gene_name, *_rest) in catalog if gene_name in gene_info)
+    write_markdown(f"{prefix}.resistance.md", args.sample, gene_info, hits, target_rows,
+                   warnings, table_used, checked, mismatches)
 
     flagged = [r for r in hits if r["confidence"] in ("confirmed", "reported")]
     if flagged:
@@ -507,6 +550,10 @@ def main(argv=None):
         print(f"{args.sample}: no known resistance change found in {', '.join(sorted(gene_info)) or 'any target gene'}")
     for warning in warnings:
         print(f"WARNING: {warning}", file=sys.stderr)
+    if mismatches and args.check_catalog:
+        print(f"ERROR: {len(mismatches)} catalogued residue(s) do not match the reference protein.",
+              file=sys.stderr)
+        return 1
     return 0
 
 

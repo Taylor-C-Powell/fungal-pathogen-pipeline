@@ -6,14 +6,14 @@
 # which is why the pipeline looks them up by locus tag.
 #
 # Usage: bash scripts/show_target_genes.sh [GFF] [LOCUS_TAG ...]
-#   defaults: tests/data/reference/GCA_002759435.3.gff B9J08_001448 B9J08_000964
+#   defaults: tests/data/reference/GCA_002759435.3.gff B9J08_03698 B9J08_02922
 
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 GFF="${1:-${REPO}/tests/data/reference/GCA_002759435.3.gff}"
 shift || true
-TAGS=("${@:-B9J08_001448 B9J08_000964}")
+TAGS=("${@:-B9J08_03698 B9J08_02922}")
 read -r -a TAGS <<< "${TAGS[*]}"
 
 [[ -f "$GFF" ]] || { echo "ERROR: no GFF at ${GFF}. Run scripts/fetch_reference.sh first." >&2; exit 1; }

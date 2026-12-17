@@ -78,11 +78,13 @@ For every call inside those genes it works out the amino acid change and checks 
 
 Each isolate gets `results/resistance/<sample>.resistance.md`, which either lists the changes found or says plainly that none were found, plus two TSVs: the catalogued hits, and every coding change in the two genes.
 
+Before it reads any variant, the step checks each catalogued position against the reference protein, so a gene or a numbering that does not match the published work is caught rather than quietly mis-reported. `--check-catalog` turns that check into a hard failure, and the `test` profile uses it.
+
 **These are research flags, not a susceptibility result.** A flag says a sequence change matches something published; it does not say an isolate is resistant, and the absence of a flag does not say it is susceptible, since resistance also arises through efflux, copy number and genes this step does not read. Phenotypic antifungal susceptibility testing remains the reference method.
 
 Two details worth knowing:
 
-- The NCBI annotation of B8441 does not use the names *ERG11* and *FKS1*, so genes are found by locus tag (`--resistance_targets`), falling back to the product name. Point it at another assembly's tags to run it elsewhere.
+- The NCBI annotation of B8441 does not use the names *ERG11* and *FKS1*, so genes are found by locus tag (`--resistance_targets`), falling back to the product name. In `GCA_002759435.3` they are `B9J08_03698` and `B9J08_02922`; the Candida Genome Database numbers the same two genes `B9J08_001448` and `B9J08_000964`, from a different annotation of the same strain, so read the tags off the GFF in hand with `bash scripts/show_target_genes.sh`.
 - *C. auris* sits in the CUG-Ser1 clade, where `CTG` codes for serine rather than leucine, so translation uses NCBI table 12 by default (`--transl_table`). A CDS feature's own `transl_table` attribute in the GFF overrides that, and any result that turns on a `CTG` codon says so in the report.
 
 Skip the whole step with `--skip_resistance`.

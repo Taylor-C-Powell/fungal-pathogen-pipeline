@@ -48,7 +48,7 @@ def revcomp(seq):
 class Reference:
     """A synthetic two-contig reference, its GFF, and genomic coordinate maths."""
 
-    def __init__(self, directory, erg11_locus="B9J08_001448", erg11_product="hypothetical protein"):
+    def __init__(self, directory, erg11_locus="B9J08_03698", erg11_product="hypothetical protein"):
         self.dir = Path(directory)
         self.erg11_cds = build_cds(ERG11_CODONS, ERG11_RESIDUES)
         self.fks1_cds = build_cds(FKS1_CODONS, FKS1_RESIDUES)
@@ -79,7 +79,7 @@ class Reference:
             self._cds("contig_1", self.erg11_exon1, "+", 0, erg11_locus, erg11_product, "erg11_cds"),
             self._cds("contig_1", self.erg11_exon2, "+", 0, erg11_locus, erg11_product, "erg11_cds"),
             self._cds("contig_2", (self.fks1_start, self.fks1_end), "-", 0,
-                      "B9J08_000964", "1,3-beta-D-glucan synthase", "fks1_cds"),
+                      "B9J08_02922", "1,3-beta-D-glucan synthase", "fks1_cds"),
         ]
         self.gff = self.dir / "ref.gff"
         self.gff.write_text("\n".join(gff_lines) + "\n")
@@ -257,7 +257,7 @@ class ResistanceReportTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             reference = Reference(directory)
             result, _, _, markdown = self.run_report(
-                directory, reference, [], extra_args=["--targets", "ERG11=B9J08_001448,CDR1=B9J08_000123"]
+                directory, reference, [], extra_args=["--targets", "ERG11=B9J08_03698,CDR1=B9J08_000123"]
             )
             self.assertIn("CDR1", result.stderr)
             self.assertIn("CDR1", markdown)
@@ -271,6 +271,42 @@ class ResistanceReportTest(unittest.TestCase):
             self.assertEqual(hits, [])
             self.assertEqual(targets[0]["effect"], "inframe_indel")
             self.assertEqual(targets[0]["aa_pos"], "132")
+
+    def test_catalog_check_confirms_the_numbering(self):
+        """A clean run says the catalogued positions carry their published residues."""
+        with tempfile.TemporaryDirectory() as directory:
+            reference = Reference(directory)
+            _, _, _, markdown = self.run_report(
+                directory, reference, [], extra_args=["--check-catalog"]
+            )
+            self.assertIn("catalogued positions in these genes carries", markdown)
+            self.assertIn("the numbering lines up", markdown)
+
+    def test_catalog_check_fails_on_wrong_numbering(self):
+        """If the reference residue is not what the catalogue says, the run stops."""
+        with tempfile.TemporaryDirectory() as directory:
+            residues = dict(ERG11_RESIDUES)
+            residues[132] = "GCT"          # alanine where the catalogue expects tyrosine
+            original = dict(ERG11_RESIDUES)
+            ERG11_RESIDUES.clear()
+            ERG11_RESIDUES.update(residues)
+            try:
+                reference = Reference(directory)
+                vcf = Path(directory) / "sample.vcf.gz"
+                write_vcf(vcf, [])
+                result = subprocess.run(
+                    [sys.executable, str(SCRIPT),
+                     "--vcf", str(vcf), "--fasta", str(reference.fasta), "--gff", str(reference.gff),
+                     "--catalog", str(CATALOG), "--sample", "TEST01", "--check-catalog"],
+                    cwd=directory, capture_output=True, text=True,
+                )
+            finally:
+                ERG11_RESIDUES.clear()
+                ERG11_RESIDUES.update(original)
+            self.assertEqual(result.returncode, 1, msg=result.stderr)
+            self.assertIn("has A at position 132, not Y", result.stderr)
+            markdown = (Path(directory) / "TEST01.resistance.md").read_text()
+            self.assertIn("do not match the reference protein", markdown)
 
     def test_catalog_matches_the_reference_amino_acids(self):
         """Every ERG11/FKS1 entry's reference residue matches the synthetic protein."""
