@@ -1,6 +1,6 @@
 # fungal-pathogen-pipeline
 
-Fungal pathogens such as *Candida auris* and *Aspergillus fumigatus* are spreading and gaining antifungal resistance, but turning raw sequencing reads into usable answers still takes a pile of one-off scripts. This pipeline takes paired-end Illumina reads from fungal isolates, listed in a simple samplesheet. It produces read quality reports, cleaned and trimmed reads, and sorted alignments to a reference genome with mapping stats today, with variant calls and resistance gene detection coming next.
+Fungal pathogens such as *Candida auris* and *Aspergillus fumigatus* are spreading and gaining antifungal resistance, but turning raw sequencing reads into usable answers still takes a pile of one-off scripts. This pipeline takes paired-end Illumina reads from fungal isolates, listed in a simple samplesheet. It produces read quality reports, cleaned and trimmed reads, sorted alignments to a reference genome with mapping stats, and per-isolate variant calls from GATK HaplotypeCaller today, with resistance gene detection coming next.
 
 Built with [Nextflow](https://www.nextflow.io/) (DSL2), using nf-core style modules and pinned containers.
 
@@ -30,6 +30,8 @@ nextflow run . -profile docker --input samplesheet.csv --fasta reference.fna --o
 
 Without `--fasta`, the pipeline stops after trimming.
 
+Variants are called as haploid (`--sample-ploidy 1`), which fits *C. auris*, *C. glabrata* and *A. fumigatus*. For a diploid species such as *C. albicans*, change `ext.args` for `GATK4_HAPLOTYPECALLER` in `conf/modules.config`.
+
 ## Input
 
 A CSV with one row per isolate. `fastq_2` can be left empty for single-end reads. Relative paths are read from the samplesheet's own folder.
@@ -48,6 +50,9 @@ results/
 ├── fastqc/trimmed/      FastQC reports on the trimmed reads
 ├── minimap2/            sorted BAM and BAI per isolate (minimap2 -x sr, samtools sort)
 ├── samtools/            samtools flagstat and stats reports per isolate
+├── reference/           reference FASTA index (.fai) and GATK sequence dictionary (.dict)
+├── markduplicates/      duplicate-marked BAM, BAI and GATK MarkDuplicates metrics per isolate
+├── variants/            GATK HaplotypeCaller VCF (bgzipped) and index per isolate, haploid calls
 └── pipeline_info/       run report, timeline, trace and software versions
 ```
 
@@ -75,7 +80,7 @@ nextflow run . -profile test,docker -resume
 
 - [x] Read QC and trimming (FastQC, fastp)
 - [x] Alignment to a reference genome (minimap2, samtools)
-- [ ] Variant calling
+- [x] Variant calling (GATK MarkDuplicates, HaplotypeCaller)
 - [ ] Antifungal resistance gene and mutation detection
 - [ ] Summary dashboard
 

@@ -3,8 +3,9 @@
  * fungal-pathogen-pipeline
  *
  * Raw Illumina reads from fungal pathogen isolates -> read QC -> trimming
- * -> alignment to a reference genome -> mapping stats.
- * Variant calling and antifungal resistance detection come next.
+ * -> alignment to a reference genome -> mapping stats
+ * -> duplicate marking -> haploid variant calling with GATK.
+ * Antifungal resistance detection comes next.
  */
 
 include { FASTQC as FASTQC_RAW  } from './modules/local/fastqc'
@@ -12,6 +13,10 @@ include { FASTP                 } from './modules/local/fastp'
 include { FASTQC as FASTQC_TRIM } from './modules/local/fastqc'
 include { MINIMAP2_ALIGN        } from './modules/local/minimap2_align'
 include { SAMTOOLS_STATS        } from './modules/local/samtools_stats'
+include { SAMTOOLS_FAIDX                 } from './modules/local/samtools_faidx'
+include { GATK4_CREATESEQUENCEDICTIONARY } from './modules/local/gatk4_createsequencedictionary'
+include { GATK4_MARKDUPLICATES           } from './modules/local/gatk4_markduplicates'
+include { GATK4_HAPLOTYPECALLER          } from './modules/local/gatk4_haplotypecaller'
 
 workflow {
     if (!params.input) {
@@ -22,7 +27,7 @@ workflow {
     log.info """
     fungal-pathogen-pipeline v${workflow.manifest.version}
     input  : ${samplesheet}
-    fasta  : ${params.fasta ?: 'none (alignment skipped)'}
+    fasta  : ${params.fasta ?: 'none (alignment and variant calling skipped)'}
     outdir : ${params.outdir}
     """.stripIndent()
 
@@ -38,18 +43,35 @@ workflow {
     ch_versions = FASTQC_RAW.out.versions.first()
         .mix(FASTP.out.versions.first())
 
-    // Alignment runs when a reference genome is given with --fasta
+    // Alignment and variant calling run when a reference genome is given with --fasta
     if (params.fasta) {
         ch_fasta = channel.value(file(params.fasta, checkIfExists: true))
 
         MINIMAP2_ALIGN(FASTP.out.reads, ch_fasta)
         SAMTOOLS_STATS(MINIMAP2_ALIGN.out.bam.join(MINIMAP2_ALIGN.out.bai))
 
+        // Reference indexes GATK expects next to the FASTA
+        SAMTOOLS_FAIDX(ch_fasta)
+        GATK4_CREATESEQUENCEDICTIONARY(ch_fasta)
+
+        // Flag duplicate reads, then call variants per isolate
+        GATK4_MARKDUPLICATES(MINIMAP2_ALIGN.out.bam)
+        GATK4_HAPLOTYPECALLER(
+            GATK4_MARKDUPLICATES.out.bam.join(GATK4_MARKDUPLICATES.out.bai),
+            ch_fasta,
+            SAMTOOLS_FAIDX.out.fai,
+            GATK4_CREATESEQUENCEDICTIONARY.out.dict
+        )
+
         ch_versions = ch_versions
             .mix(MINIMAP2_ALIGN.out.versions.first())
             .mix(SAMTOOLS_STATS.out.versions.first())
+            .mix(SAMTOOLS_FAIDX.out.versions)
+            .mix(GATK4_CREATESEQUENCEDICTIONARY.out.versions)
+            .mix(GATK4_MARKDUPLICATES.out.versions.first())
+            .mix(GATK4_HAPLOTYPECALLER.out.versions.first())
     } else {
-        log.warn "No --fasta given, so reads are trimmed but not aligned."
+        log.warn "No --fasta given, so reads are trimmed but not aligned or variant called."
     }
 
     // One versions file per run for reproducibility
