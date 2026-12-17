@@ -15,9 +15,10 @@ process RESISTANCE_REPORT {
     label 'process_single'
 
     conda "conda-forge::python=3.12"
-    container "${ workflow.containerEngine in ['singularity', 'apptainer'] && !task.ext.singularity_pull_docker_container ?
-        'https://depot.galaxyproject.org/singularity/python:3.12' :
-        'python:3.12-slim' }"
+    // The full python image, not -slim: Nextflow collects task metrics with ps,
+    // which the slim image leaves out. Nothing here needs a bioinformatics
+    // container, since the script is standard library only.
+    container "python:3.12"
 
     input:
     tuple val(meta), path(vcf), path(tbi)
