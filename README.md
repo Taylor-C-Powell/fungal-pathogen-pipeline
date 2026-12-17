@@ -1,6 +1,6 @@
 # fungal-pathogen-pipeline
 
-Fungal pathogens such as *Candida auris* and *Aspergillus fumigatus* are spreading and gaining antifungal resistance, but turning raw sequencing reads into usable answers still takes a pile of one-off scripts. This pipeline takes paired-end Illumina reads from fungal isolates, listed in a simple samplesheet. It produces read quality reports and cleaned, trimmed reads today, with variant calls and resistance gene detection coming next.
+Fungal pathogens such as *Candida auris* and *Aspergillus fumigatus* are spreading and gaining antifungal resistance, but turning raw sequencing reads into usable answers still takes a pile of one-off scripts. This pipeline takes paired-end Illumina reads from fungal isolates, listed in a simple samplesheet. It produces read quality reports, cleaned and trimmed reads, and sorted alignments to a reference genome with mapping stats today, with variant calls and resistance gene detection coming next.
 
 Built with [Nextflow](https://www.nextflow.io/) (DSL2), using nf-core style modules and pinned containers.
 
@@ -15,6 +15,9 @@ cd fungal-pathogen-pipeline
 # Fetch 25,000 read pairs from one public C. auris isolate (SRR30838323)
 bash scripts/fetch_test_data.sh
 
+# Fetch the C. auris B8441 reference genome (GCA_002759435.3) from NCBI
+bash scripts/fetch_reference.sh
+
 # Run the test
 nextflow run . -profile test,docker
 ```
@@ -22,8 +25,10 @@ nextflow run . -profile test,docker
 Run it on your own data:
 
 ```bash
-nextflow run . -profile docker --input samplesheet.csv --outdir results
+nextflow run . -profile docker --input samplesheet.csv --fasta reference.fna --outdir results
 ```
+
+Without `--fasta`, the pipeline stops after trimming.
 
 ## Input
 
@@ -41,6 +46,8 @@ results/
 ├── fastqc/raw/          FastQC reports on the raw reads
 ├── fastp/               trimmed reads plus fastp HTML and JSON reports
 ├── fastqc/trimmed/      FastQC reports on the trimmed reads
+├── minimap2/            sorted BAM and BAI per isolate (minimap2 -x sr, samtools sort)
+├── samtools/            samtools flagstat and stats reports per isolate
 └── pipeline_info/       run report, timeline, trace and software versions
 ```
 
@@ -67,7 +74,7 @@ nextflow run . -profile test,docker -resume
 ## Roadmap
 
 - [x] Read QC and trimming (FastQC, fastp)
-- [ ] Alignment to a reference genome
+- [x] Alignment to a reference genome (minimap2, samtools)
 - [ ] Variant calling
 - [ ] Antifungal resistance gene and mutation detection
 - [ ] Summary dashboard

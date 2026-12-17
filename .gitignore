@@ -8,6 +8,8 @@ null/
 
 # Test reads are fetched with scripts/fetch_test_data.sh
 tests/data/*.fastq.gz
+# The reference genome is fetched with scripts/fetch_reference.sh
+tests/data/reference/
 
 # Editors and OS
 .DS_Store

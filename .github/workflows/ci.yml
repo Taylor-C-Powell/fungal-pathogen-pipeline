@@ -23,6 +23,9 @@ jobs:
       - name: Fetch test reads
         run: bash scripts/fetch_test_data.sh
 
+      - name: Fetch the reference genome
+        run: bash scripts/fetch_reference.sh
+
       - name: Run the pipeline
         run: |
           nextflow run . -profile test,docker \
@@ -33,6 +36,9 @@ jobs:
           ls results/fastqc/raw/*_fastqc.html
           ls results/fastp/*.trim.fastq.gz results/fastp/*.fastp.html
           ls results/fastqc/trimmed/*_fastqc.html
+          ls results/minimap2/*.sorted.bam results/minimap2/*.sorted.bam.bai
+          ls results/samtools/*.stats
+          cat results/samtools/*.flagstat
           cat results/pipeline_info/software_versions.yml
           python3 -c "import yaml; yaml.safe_load(open('results/pipeline_info/software_versions.yml'))"
           ! grep -q END_VERSIONS results/pipeline_info/software_versions.yml
