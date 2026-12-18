@@ -4,9 +4,54 @@ Fungal pathogens such as *Candida auris* and *Aspergillus fumigatus* are spreadi
 
 Built with [Nextflow](https://www.nextflow.io/) (DSL2), using nf-core style modules and pinned containers.
 
-## Quickstart
+## Setup
 
-Requires Nextflow 24.04 or newer and Docker (or Singularity, Apptainer or Conda).
+The pipeline runs on Linux, macOS, or Windows through WSL 2 with an Ubuntu distribution. The commands below are for Ubuntu, including Ubuntu on WSL.
+
+1. **Java 17 or newer**, which Nextflow runs on:
+
+   ```bash
+   sudo apt update
+   sudo apt install -y openjdk-17-jre-headless
+   java -version
+   ```
+
+2. **Nextflow 24.04 or newer.** CI tests every change on 24.10.0 and on the current stable release.
+
+   ```bash
+   curl -s https://get.nextflow.io | bash
+   chmod +x nextflow
+   sudo mv nextflow /usr/local/bin/
+   nextflow -version
+   ```
+
+   To run on the exact version CI pins, put `NXF_VER=24.10.0` in front of any `nextflow run` command and Nextflow fetches that version for you.
+
+3. **Docker**, running, with your user allowed to use it without `sudo`:
+
+   ```bash
+   sudo usermod -aG docker "$USER"
+   newgrp docker            # or log out and back in
+   docker run --rm hello-world
+   ```
+
+   Singularity, Apptainer or Conda work instead of Docker; see [Running anywhere](#running-anywhere).
+
+4. **curl, unzip and Python 3**, used by the download scripts (`fetch_reference.sh` unpacks NCBI's zip) and the unit tests:
+
+   ```bash
+   sudo apt install -y curl unzip python3
+   ```
+
+### Docker on WSL
+
+If image pulls fail with `docker-credential-desktop.exe: exec format error`, Docker in WSL is reading a Docker Desktop config that points at a Windows credential helper. Either turn on Docker Desktop's WSL integration for your distribution (Settings, Resources, WSL integration), or move the config aside, since the pipeline's images are public and need no login:
+
+```bash
+mv ~/.docker/config.json ~/.docker/config.json.bak
+```
+
+## Quickstart
 
 ```bash
 git clone https://github.com/Taylor-C-Powell/fungal-pathogen-pipeline.git
@@ -69,10 +114,10 @@ results/
 
 After variant calling, the pipeline marks low-confidence calls and then reads the two antifungal drug target genes in *Candida auris*:
 
-| Gene | Locus tag in B8441 | Protein | Drug class |
+| Gene | Locus tag in GCA_002759435.3 | Protein | Drug class |
 |---|---|---|---|
-| *ERG11* | `B9J08_001448` | sterol 14-alpha-demethylase | azoles |
-| *FKS1* | `B9J08_000964` | 1,3-beta-D-glucan synthase | echinocandins |
+| *ERG11* | `B9J08_03698` | sterol 14-alpha-demethylase | azoles |
+| *FKS1* | `B9J08_02922` | 1,3-beta-D-glucan synthase | echinocandins |
 
 For every call inside those genes it works out the amino acid change and checks it against [`assets/resistance_mutations.tsv`](assets/resistance_mutations.tsv), a catalogue of changes published in *C. auris*. Each entry carries a confidence: `confirmed` where the change was introduced into, or corrected in, a *C. auris* background and moved the MIC, `reported` where it is seen in resistant isolates but has not been tested on its own, and `low` where it turns up in susceptible isolates too. Sources are cited per row, chiefly [Rybak et al. 2021](https://doi.org/10.1128/Spectrum.01585-21) for *ERG11*, and [Hou et al. 2018](https://doi.org/10.1128/AAC.01811-18) and the CDC benchmark set of [Misas et al. 2025](https://doi.org/10.1128/spectrum.03147-24) for *FKS1*.
 

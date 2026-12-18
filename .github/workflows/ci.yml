@@ -6,8 +6,17 @@ on:
 
 jobs:
   test:
-    name: Test run on one C. auris isolate
+    name: Test run on one C. auris isolate (Nextflow ${{ matrix.nextflow }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 24.10.0 is the oldest version the pipeline is tested on. latest-stable
+        # is whatever get.nextflow.io installs today, run with the strict
+        # syntax parser that newer releases use by default.
+        nextflow: ["24.10.0", "latest-stable"]
+    env:
+      NXF_SYNTAX_PARSER: ${{ matrix.nextflow == 'latest-stable' && 'v2' || '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -18,7 +27,13 @@ jobs:
 
       - uses: nf-core/setup-nextflow@v2
         with:
-          version: "24.10.0"
+          version: ${{ matrix.nextflow }}
+
+      - name: Check the code against Nextflow's strict syntax
+        if: matrix.nextflow == 'latest-stable'
+        run: |
+          nextflow -version
+          nextflow lint .
 
       - name: Test the resistance report script
         run: python3 -m unittest discover -s tests -v
@@ -98,7 +113,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: pipeline-info
+          name: pipeline-info-nextflow-${{ matrix.nextflow }}
           path: |
             results/pipeline_info/
             results/resistance/
