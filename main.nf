@@ -121,12 +121,23 @@ def parseSample(Map row, sheetDir) {
     if (!row.fastq_1) {
         error "Sample '${row.sample}' has no fastq_1"
     }
-    def toFile = { String p ->
-        def isAbsolute = p.startsWith('/') || p.contains('://')
-        file(isAbsolute ? p : sheetDir.resolve(p).toString(), checkIfExists: true)
-    }
     def singleEnd = !row.fastq_2
     def meta      = [id: row.sample, single_end: singleEnd]
-    def reads     = singleEnd ? [toFile(row.fastq_1)] : [toFile(row.fastq_1), toFile(row.fastq_2)]
+    def read1     = resolveReadFile(row.fastq_1, sheetDir)
+    def reads     = singleEnd ? [read1] : [read1, resolveReadFile(row.fastq_2, sheetDir)]
     return [meta, reads]
+}
+
+/*
+ * Resolve one samplesheet path to a file that must exist. Absolute paths and
+ * URLs (s3://, gs://, https://) are used as given; anything else is read
+ * relative to the samplesheet's folder.
+ *
+ * This is a top-level function rather than a closure stored in a variable,
+ * because the strict syntax that newer Nextflow releases use by default does
+ * not allow calling a closure variable as if it were a function.
+ */
+def resolveReadFile(String path, sheetDir) {
+    def isAbsolute = path.startsWith('/') || path.contains('://')
+    return file(isAbsolute ? path : sheetDir.resolve(path).toString(), checkIfExists: true)
 }
